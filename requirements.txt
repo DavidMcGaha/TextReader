@@ -1,0 +1,45 @@
+# TextReader - Core dependencies
+requests>=2.31.0
+beautifulsoup4>=4.12.0
+lxml>=5.0.0
+lxml_html_clean>=0.4.0
+newspaper3k>=0.2.8
+html5lib>=1.1
+
+# Markdown
+markdown2>=2.4.0
+
+# PDF support
+PyPDF2>=3.0.0
+pdfplumber>=0.10.0
+
+# Ebook support
+ebooklib>=0.18
+
+# Text-to-speech
+pyttsx3>=2.90
+gtts>=2.5.0
+
+# Audio processing
+pydub>=0.25.1
+
+# Audio playback
+pygame>=2.5.0
+
+# CLI
+click>=8.1.0
+rich>=13.0.0
+
+# File watching
+watchdog>=4.0.0
+
+# RSS feeds
+feedparser>=6.0.0
+
+# Web framework
+fastapi>=0.109.0
+uvicorn[standard]>=0.27.0
+python-multipart>=0.0.6
+
+# Utils
+python-dotenv>=1.0.0

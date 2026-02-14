@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TextReader</title>
+    <link rel="stylesheet" href="styles/popup.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📖 TextReader</h1>
+            <p class="tagline">Convert to Audio</p>
+        </header>
+
+        <div id="status" class="status hidden">
+            <span id="status-icon"></span>
+            <span id="status-message"></span>
+        </div>
+
+        <div id="content">
+            <div class="article-info">
+                <label>Article Title:</label>
+                <input type="text" id="article-title" placeholder="Loading...">
+            </div>
+
+            <div class="article-info">
+                <label>Source URL:</label>
+                <div id="article-url" class="url-display"></div>
+            </div>
+
+            <div class="options">
+                <div class="option-group">
+                    <label for="engine-select">TTS Engine:</label>
+                    <select id="engine-select">
+                        <option value="gtts">Google TTS (gtts)</option>
+                        <option value="pyttsx3">Local TTS (pyttsx3)</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="actions">
+                <button id="convert-btn" class="primary-btn">
+                    <span class="btn-icon">🎧</span>
+                    Convert to Audio
+                </button>
+                <button id="settings-btn" class="secondary-btn">
+                    <span class="btn-icon">⚙️</span>
+                    Settings
+                </button>
+            </div>
+
+            <div id="progress" class="progress hidden">
+                <div class="progress-bar">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+                <p id="progress-text">Processing...</p>
+            </div>
+
+            <div id="error" class="error hidden">
+                <p id="error-message"></p>
+                <button id="retry-btn" class="retry-btn">Retry</button>
+            </div>
+
+            <div id="success" class="success hidden">
+                <div class="success-icon">✓</div>
+                <p>Article queued for conversion!</p>
+                <p class="job-id">Job ID: <span id="job-id"></span></p>
+                <a id="view-job" href="#" target="_blank" class="link-btn">View Status</a>
+            </div>
+        </div>
+
+        <footer>
+            <div class="connection-status" id="connection-status">
+                <span class="dot" id="connection-dot"></span>
+                <span id="connection-text">Checking connection...</span>
+            </div>
+        </footer>
+    </div>
+
+    <script src="scripts/popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#2563eb">
+    <title>TextReader</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎧</text></svg>">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+            padding-bottom: 100px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card { background: white; border-radius: 12px; padding: 24px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        h1 { color: #2563eb; font-size: 2em; margin-bottom: 8px; }
+        .subtitle { color: #666; font-size: 0.9em; margin-bottom: 20px; }
+        .tabs { display: flex; gap: 8px; background: white; border-radius: 12px; padding: 8px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); }
+        .tab { flex: 1; padding: 12px 20px; border: none; background: transparent; color: #666; border-radius: 8px; cursor: pointer; transition: all 0.3s; }
+        .tab.active { background: #2563eb; color: white; }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #333; font-weight: 500; }
+        input, textarea, select { width: 100%; padding: 12px; border: 2px solid #e5e7eb; border-radius: 8px; font-size: 1em; }
+        input:focus, textarea:focus, select:focus { outline: none; border-color: #2563eb; }
+        textarea { min-height: 120px; resize: vertical; font-family: inherit; }
+        button { background: #2563eb; color: white; border: none; padding: 12px 24px; border-radius: 8px; font-size: 1em; cursor: pointer; width: 100%; transition: background 0.3s; }
+        button:hover:not(:disabled) { background: #1d4ed8; }
+        button:disabled { background: #9ca3af; cursor: not-allowed; }
+        .status-message { padding: 12px; border-radius: 8px; margin-bottom: 16px; }
+        .status-success { background: #d1fae5; color: #065f46; }
+        .status-error { background: #fee2e2; color: #991b1b; }
+        .status-info { background: #dbeafe; color: #1e40af; }
+        .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid rgba(255,255,255,0.3); border-radius: 50%; border-top-color: white; animation: spin 0.8s linear infinite; vertical-align: middle; margin-right: 8px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
+        .stat-card { background: #f9fafb; padding: 20px; border-radius: 8px; text-align: center; }
+        .stat-value { font-size: 2em; font-weight: bold; color: #2563eb; }
+        .stat-label { color: #6b7280; margin-top: 4px; font-size: 0.9em; }
+        .library-item { background: #f9fafb; border-radius: 8px; padding: 16px; margin-bottom: 12px; }
+        .library-item h3 { color: #1f2937; margin-bottom: 8px; font-size: 1.1em; }
+        .library-item-meta { color: #6b7280; font-size: 0.9em; margin-bottom: 12px; }
+        .library-item-actions { display: flex; gap: 8px; }
+        .btn-small { flex: 1; padding: 8px 16px; font-size: 0.9em; }
+        #audio-player { position: fixed; bottom: 0; left: 0; right: 0; background: white; padding: 16px; box-shadow: 0 -4px 12px rgba(0,0,0,0.15); z-index: 1000; }
+        #audio-player .player-content { max-width: 1200px; margin: 0 auto; }
+        #audio-player h4 { margin-bottom: 8px; color: #1f2937; }
+        #audio-player audio { width: 100%; }
+        .empty-state { text-align: center; padding: 40px 20px; color: #6b7280; }
+        @media (max-width: 768px) {
+            .stats-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="card">
+            <h1>🎧 TextReader</h1>
+            <p class="subtitle">Convert text to audio • Build your listening library</p>
+        </div>
+        
+        <div class="tabs">
+            <button class="tab active" onclick="switchTab('convert')">Convert</button>
+            <button class="tab" onclick="switchTab('batch')">Batch</button>
+            <button class="tab" onclick="switchTab('library')">Library</button>
+            <button class="tab" onclick="switchTab('devices')">Devices</button>
+        </div>
+        
+        <div id="convert-tab" class="tab-content active">
+            <div class="card">
+                <h2 style="margin-bottom: 16px;">Convert to Audio</h2>
+                <div id="convert-status"></div>
+                <form id="convert-form" onsubmit="handleConvert(event)">
+                    <div class="form-group">
+                        <label>Input Type:</label>
+                        <select id="convert-type" onchange="toggleConvertInput()">
+                            <option value="url">URL</option>
+                            <option value="text">Direct Text</option>
+                        </select>
+                    </div>
+                    <div class="form-group" id="url-group">
+                        <label>URL:</label>
+                        <input type="url" id="url-input" placeholder="https://example.com/article">
+                    </div>
+                    <div class="form-group" id="text-group" style="display:none;">
+                        <label>Text:</label>
+                        <textarea id="text-input" placeholder="Enter or paste text here..."></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Title (optional):</label>
+                        <input type="text" id="title-input" placeholder="Custom title">
+                    </div>
+                    <div class="form-group">
+                        <label>TTS Engine:</label>
+                        <select id="engine-select">
+                            <option value="gtts">Google TTS (High Quality)</option>
+                            <option value="pyttsx3">pyttsx3 (Offline)</option>
+                        </select>
+                    </div>
+                    <button type="submit" id="convert-btn"><span id="convert-btn-text">Convert to Audio</span></button>
+                </form>
+            </div>
+        </div>
+        
+        <div id="batch-tab" class="tab-content">
+            <div class="card">
+                <h2 style="margin-bottom: 16px;">Batch Convert URLs</h2>
+                <div id="batch-status"></div>
+                <form id="batch-form" onsubmit="handleBatch(event)">
+                    <div class="form-group">
+                        <label>URLs (one per line):</label>
+                        <textarea id="batch-urls" rows="10" placeholder="https://example.com/article1
+https://example.com/article2"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>TTS Engine:</label>
+                        <select id="batch-engine">
+                            <option value="gtts">Google TTS</option>
+                            <option value="pyttsx3">pyttsx3</option>
+                        </select>
+                    </div>
+                    <button type="submit" id="batch-btn"><span id="batch-btn-text">Convert All</span></button>
+                </form>
+            </div>
+        </div>
+        
+        <div id="library-tab" class="tab-content">
+            <div class="card">
+                <h2 style="margin-bottom: 16px;">Audio Library</h2>
+                <div style="display: flex; gap: 12px; margin-bottom: 16px;">
+                    <input type="text" id="search-input" placeholder="🔍 Search library..." oninput="debounceSearch()" style="flex: 1;">
+                    <button onclick="syncLibrary()" style="width: auto; padding: 12px 20px;">
+                        <span id="sync-btn-text">🔄 Sync</span>
+                    </button>
+                </div>
+                <div id="library-stats" class="stats-grid"></div>
+                <div id="library-items"></div>
+            </div>
+        </div>
+        
+        <div id="devices-tab" class="tab-content">
+            <div class="card">
+                <h2 style="margin-bottom: 16px;">Sync Devices</h2>
+                <div id="devices-status"></div>
+                
+                <div style="background: #f0f9ff; padding: 16px; border-radius: 8px; margin-bottom: 24px; border-left: 4px solid #2563eb;">
+                    <h3 style="margin-bottom: 8px; color: #1e40af;">This Device</h3>
+                    <div id="this-device-info" style="color: #64748b; font-size: 0.9em;"></div>
+                </div>
+                
+                <h3 style="margin-bottom: 16px;">Add New Device</h3>
+                <form id="add-device-form" onsubmit="addDevice(event)" style="margin-bottom: 32px;">
+                    <div class="form-group">
+                        <label>Device URL:</label>
+                        <input type="url" id="device-url" placeholder="http://192.168.1.100:5000" required>
+                        <small style="color: #64748b;">Enter the IP address and port of the device running TextReader</small>
+                    </div>
+                    <div class="form-group">
+                        <label>Device Name:</label>
+                        <input type="text" id="device-name" placeholder="My Phone" required>
+                    </div>
+                    <button type="submit" id="add-device-btn">Add Device</button>
+                </form>
+                
+                <h3 style="margin-bottom: 16px;">Registered Devices</h3>
+                <div id="devices-list"></div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Sync Progress Modal -->
+    <div id="sync-modal" style="display: none; position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); z-index: 2000; align-items: center; justify-content: center;">
+        <div style="background: white; border-radius: 12px; padding: 32px; max-width: 500px; margin: 20px;">
+            <h2 style="margin-bottom: 16px;">Syncing Library</h2>
+            <div id="sync-progress"></div>
+            <button onclick="closeSyncModal()" style="margin-top: 16px;">Close</button>
+        </div>
+    </div>
+    
+    <script>
+        const API = '';
+        let searchTimeout;
+        
+        function switchTab(name) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+            event.target.classList.add('active');
+            document.getElementById(name + '-tab').classList.add('active');
+            if (name === 'library') { loadLibrary(); loadStats(); }
+            if (name === 'devices') { loadDevices(); }
+        }
+        
+        function toggleConvertInput() {
+            const type = document.getElementById('convert-type').value;
+            document.getElementById('url-group').style.display = type === 'url' ? 'block' : 'none';
+            document.getElementById('text-group').style.display = type === 'text' ? 'block' : 'none';
+        }
+        
+        async function handleConvert(e) {
+            e.preventDefault();
+            const type = document.getElementById('convert-type').value;
+            const formData = new FormData();
+            if (type === 'url') formData.append('url', document.getElementById('url-input').value);
+            else formData.append('text', document.getElementById('text-input').value);
+            const title = document.getElementById('title-input').value;
+            if (title) formData.append('title', title);
+            formData.append('engine', document.getElementById('engine-select').value);
+            
+            showStatus('convert', 'Converting...', 'info');
+            setLoading('convert-btn', true);
+            
+            try {
+                const res = await fetch(API + '/api/convert', { method: 'POST', body: formData });
+                const data = await res.json();
+                if (res.ok) {
+                    showStatus('convert', '✓ ' + data.message, 'success');
+                    document.getElementById('convert-form').reset();
+                } else {
+                    showStatus('convert', '✗ Error: ' + data.detail, 'error');
+                }
+            } catch (err) {
+                showStatus('convert', '✗ Error: ' + err.message, 'error');
+            } finally {
+                setLoading('convert-btn', false);
+            }
+        }
+        
+        async function handleBatch(e) {
+            e.preventDefault();
+            const urls = document.getElementById('batch-urls').value.split('\n')
+                .map(u => u.trim()).filter(u => u && !u.startsWith('#'));
+            if (!urls.length) { showStatus('batch', 'Please enter URLs', 'error'); return; }
+            
+            const engine = document.getElementById('batch-engine').value;
+            showStatus('batch', `Converting ${urls.length} URLs...`, 'info');
+            setLoading('batch-btn', true);
+            
+            try {
+                const res = await fetch(API + '/api/batch', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({urls, engine})
+                });
+                const data = await res.json();
+                if (res.ok) {
+                    showStatus('batch', `✓ Converted ${data.converted}/${data.total}`, 'success');
+                    document.getElementById('batch-urls').value = '';
+                } else {
+                    showStatus('batch', '✗ Error: ' + data.detail, 'error');
+                }
+            } catch (err) {
+                showStatus('batch', '✗ Error: ' + err.message, 'error');
+            } finally {
+                setLoading('batch-btn', false);
+            }
+        }
+        
+        async function loadLibrary(search = '') {
+            const url = search ? `${API}/api/library?search=${encodeURIComponent(search)}` : `${API}/api/library`;
+            const res = await fetch(url);
+            const data = await res.json();
+            const container = document.getElementById('library-items');
+            if (!data.items.length) {
+                container.innerHTML = '<div class="empty-state">No items in library</div>';
+                return;
+            }
+            container.innerHTML = data.items.map(item => `
+                <div class="library-item">
+                    <h3>${item.title}</h3>
+                    <div class="library-item-meta">
+                        ${item.source_type} • ${(item.total_duration_seconds / 60).toFixed(1)} min • 
+                        ${item.audio_files.length} file(s) • Played ${item.play_count} times
+                    </div>
+                    <div class="library-item-actions">
+                        <button class="btn-small" onclick="playItem('${item.id}')">▶ Play</button>
+                        <button class="btn-small" onclick="deleteItem('${item.id}')">Delete</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        async function loadStats() {
+            const res = await fetch(API + '/api/library/stats');
+            const stats = await res.json();
+            document.getElementById('library-stats').innerHTML = `
+                <div class="stat-card"><div class="stat-value">${stats.total_items}</div><div class="stat-label">Items</div></div>
+                <div class="stat-card"><div class="stat-value">${stats.total_duration_hours.toFixed(1)}h</div><div class="stat-label">Duration</div></div>
+                <div class="stat-card"><div class="stat-value">${stats.total_plays}</div><div class="stat-label">Plays</div></div>
+            `;
+        }
+        
+        async function playItem(id) {
+            const res = await fetch(`${API}/api/library/${id}`);
+            const item = await res.json();
+            if (item.audio_files.length) {
+                const url = `${API}/api/audio/${id}/0`;
+                const existing = document.getElementById('audio-player');
+                if (existing) existing.remove();
+                const player = document.createElement('div');
+                player.id = 'audio-player';
+                player.innerHTML = `<div class="player-content"><h4>${item.title}</h4><audio controls autoplay src="${url}"></audio></div>`;
+                document.body.appendChild(player);
+            }
+        }
+        
+        async function deleteItem(id) {
+            if (!confirm('Delete this item?')) return;
+            await fetch(`${API}/api/library/${id}?delete_files=true`, { method: 'DELETE' });
+            loadLibrary();
+            loadStats();
+        }
+        
+        function debounceSearch() {
+            clearTimeout(searchTimeout);
+            searchTimeout = setTimeout(() => loadLibrary(document.getElementById('search-input').value), 500);
+        }
+        
+        function showStatus(section, msg, type) {
+            document.getElementById(section + '-status').innerHTML = 
+                `<div class="status-message status-${type}">${msg}</div>`;
+        }
+        
+        function setLoading(btnId, loading) {
+            const btn = document.getElementById(btnId);
+            btn.disabled = loading;
+            document.getElementById(btnId + '-text').innerHTML = loading ? 
+                '<span class="spinner"></span> Processing...' : 
+                (btnId.includes('convert') ? 'Convert to Audio' : 'Convert All');
+        }
+        
+        // Sync Functions
+        async function syncLibrary() {
+            const btn = document.getElementById('sync-btn-text');
+            btn.innerHTML = '<span class="spinner"></span> Syncing...';
+            
+            try {
+                const devicesRes = await fetch(API + '/api/sync/devices');
+                const devicesData = await devicesRes.json();
+                
+                if (!devicesData.devices || devicesData.devices.length === 0) {
+                    alert('No devices registered. Add a device in the Devices tab first.');
+                    return;
+                }
+                
+                // Show modal
+                document.getElementById('sync-modal').style.display = 'flex';
+                document.getElementById('sync-progress').innerHTML = '<p>Syncing with devices...</p>';
+                
+                // Get local library
+                const localRes = await fetch(API + '/api/sync/library');
+                const localLibrary = await localRes.json();
+                
+                let syncResults = [];
+                
+                // Sync with each device
+                for (const device of devicesData.devices) {
+                    try {
+                        document.getElementById('sync-progress').innerHTML += 
+                            `<p>📱 Syncing with ${device.name}...</p>`;
+                        
+                        // Get remote library
+                        const remoteRes = await fetch(device.url + '/api/sync/library');
+                        const remoteLibrary = await remoteRes.json();
+                        
+                        // Compute diff
+                        const diffRes = await fetch(API + '/api/sync/diff', {
+                            method: 'POST',
+                            headers: {'Content-Type': 'application/json'},
+                            body: JSON.stringify(remoteLibrary)
+                        });
+                        const diff = await diffRes.json();
+                        
+                        const changes = diff.items_to_pull.length + diff.items_to_push.length;
+                        
+                        if (changes === 0) {
+                            syncResults.push(`✓ ${device.name}: Already in sync`);
+                        } else {
+                            // Push items
+                            if (diff.items_to_push.length > 0) {
+                                const itemsToPush = localLibrary.filter(item => 
+                                    diff.items_to_push.includes(item.id));
+                                await fetch(device.url + '/api/sync/push', {
+                                    method: 'POST',
+                                    headers: {'Content-Type': 'application/json'},
+                                    body: JSON.stringify(itemsToPush)
+                                });
+                            }
+                            
+                            // Pull items
+                            if (diff.items_to_pull.length > 0) {
+                                const pullRes = await fetch(device.url + '/api/sync/pull', {
+                                    method: 'POST',
+                                    headers: {'Content-Type': 'application/json'},
+                                    body: JSON.stringify(diff.items_to_pull)
+                                });
+                                const itemsToPull = await pullRes.json();
+                                await fetch(API + '/api/sync/push', {
+                                    method: 'POST',
+                                    headers: {'Content-Type': 'application/json'},
+                                    body: JSON.stringify(itemsToPull)
+                                });
+                            }
+                            
+                            syncResults.push(`✓ ${device.name}: Synced ${changes} item(s)`);
+                        }
+                    } catch (err) {
+                        syncResults.push(`✗ ${device.name}: ${err.message}`);
+                    }
+                }
+                
+                document.getElementById('sync-progress').innerHTML = 
+                    '<h3 style="margin-bottom: 12px;">Sync Complete</h3>' +
+                    syncResults.map(r => `<p>${r}</p>`).join('');
+                
+                // Reload library
+                loadLibrary();
+                loadStats();
+                
+            } catch (err) {
+                alert('Sync error: ' + err.message);
+            } finally {
+                btn.innerHTML = '🔄 Sync';
+            }
+        }
+        
+        function closeSyncModal() {
+            document.getElementById('sync-modal').style.display = 'none';
+        }
+        
+        // Device Management Functions
+        async function loadDevices() {
+            try {
+                const res = await fetch(API + '/api/sync/devices');
+                const data = await res.json();
+                
+                // Show this device
+                document.getElementById('this-device-info').innerHTML = `
+                    <div><strong>ID:</strong> ${data.this_device.id}</div>
+                    <div><strong>Name:</strong> ${data.this_device.name}</div>
+                `;
+                
+                // Show device list
+                const container = document.getElementById('devices-list');
+                if (!data.devices || data.devices.length === 0) {
+                    container.innerHTML = '<div class="empty-state">No devices registered yet</div>';
+                    return;
+                }
+                
+                container.innerHTML = data.devices.map(device => {
+                    const lastSync = device.last_sync ? 
+                        new Date(device.last_sync).toLocaleString() : 'Never';
+                    return `
+                        <div class="library-item">
+                            <h3>${device.name}</h3>
+                            <div class="library-item-meta">
+                                ${device.url}<br>
+                                Last sync: ${lastSync}
+                            </div>
+                            <div class="library-item-actions">
+                                <button class="btn-small" onclick="syncWithDevice('${device.id}')">🔄 Sync</button>
+                                <button class="btn-small" onclick="removeDevice('${device.id}', '${device.name}')">Remove</button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+                
+            } catch (err) {
+                showStatus('devices', '✗ Error loading devices: ' + err.message, 'error');
+            }
+        }
+        
+        async function addDevice(e) {
+            e.preventDefault();
+            const url = document.getElementById('device-url').value.trim();
+            const name = document.getElementById('device-name').value.trim();
+            
+            setLoading('add-device-btn', true);
+            showStatus('devices', 'Connecting to device...', 'info');
+            
+            try {
+                const res = await fetch(API + '/api/sync/devices', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({url, name})
+                });
+                
+                if (res.ok) {
+                    showStatus('devices', '✓ Device added successfully', 'success');
+                    document.getElementById('add-device-form').reset();
+                    loadDevices();
+                } else {
+                    const error = await res.json();
+                    showStatus('devices', '✗ ' + error.detail, 'error');
+                }
+            } catch (err) {
+                showStatus('devices', '✗ Error: ' + err.message, 'error');
+            } finally {
+                setLoading('add-device-btn', false);
+            }
+        }
+        
+        async function removeDevice(id, name) {
+            if (!confirm(`Remove device "${name}"?`)) return;
+            
+            try {
+                const res = await fetch(API + `/api/sync/devices/${id}`, {
+                    method: 'DELETE'
+                });
+                
+                if (res.ok) {
+                    showStatus('devices', `✓ Device "${name}" removed`, 'success');
+                    loadDevices();
+                } else {
+                    showStatus('devices', '✗ Error removing device', 'error');
+                }
+            } catch (err) {
+                showStatus('devices', '✗ Error: ' + err.message, 'error');
+            }
+        }
+        
+        async function syncWithDevice(deviceId) {
+            // Similar to syncLibrary but for a single device
+            showStatus('devices', 'Syncing...', 'info');
+            
+            try {
+                const devicesRes = await fetch(API + '/api/sync/devices');
+                const devicesData = await devicesRes.json();
+                const device = devicesData.devices.find(d => d.id === deviceId);
+                
+                if (!device) {
+                    showStatus('devices', '✗ Device not found', 'error');
+                    return;
+                }
+                
+                // Get libraries
+                const localRes = await fetch(API + '/api/sync/library');
+                const localLibrary = await localRes.json();
+                
+                const remoteRes = await fetch(device.url + '/api/sync/library');
+                const remoteLibrary = await remoteRes.json();
+                
+                // Compute diff
+                const diffRes = await fetch(API + '/api/sync/diff', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(remoteLibrary)
+                });
+                const diff = await diffRes.json();
+                
+                const changes = diff.items_to_pull.length + diff.items_to_push.length;
+                
+                if (changes === 0) {
+                    showStatus('devices', `✓ Already in sync with ${device.name}`, 'success');
+                } else {
+                    showStatus('devices', `✓ Synced ${changes} item(s) with ${device.name}`, 'success');
+                }
+                
+                loadDevices();
+            } catch (err) {
+                showStatus('devices', '✗ Sync error: ' + err.message, 'error');
+            }
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TextReader Settings</title>
+    <link rel="stylesheet" href="styles/options.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📖 TextReader Settings</h1>
+            <p>Configure your TextReader extension</p>
+        </header>
+
+        <main>
+            <section class="settings-section">
+                <h2>API Configuration</h2>
+                
+                <div class="form-group">
+                    <label for="api-url">TextReader API URL</label>
+                    <input type="text" id="api-url" placeholder="http://localhost:5000">
+                    <p class="help-text">URL of your TextReader server (e.g., http://localhost:5000)</p>
+                </div>
+
+                <div class="form-group">
+                    <label for="api-key">API Key (Optional)</label>
+                    <input type="password" id="api-key" placeholder="tr_xxxxxxxxxxxx">
+                    <p class="help-text">Leave blank if authentication is not required</p>
+                    <button id="show-key-btn" class="small-btn">Show/Hide</button>
+                </div>
+
+                <div class="connection-test">
+                    <button id="test-connection-btn" class="primary-btn">Test Connection</button>
+                    <div id="connection-result" class="result hidden"></div>
+                </div>
+            </section>
+
+            <section class="settings-section">
+                <h2>Conversion Settings</h2>
+                
+                <div class="form-group">
+                    <label for="default-engine">Default TTS Engine</label>
+                    <select id="default-engine">
+                        <option value="gtts">Google TTS (gtts)</option>
+                        <option value="pyttsx3">Local TTS (pyttsx3)</option>
+                    </select>
+                    <p class="help-text">Default text-to-speech engine for conversions</p>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="auto-detect">
+                        <span>Auto-detect articles</span>
+                    </label>
+                    <p class="help-text">Show badge when article is detected on page</p>
+                </div>
+            </section>
+
+            <section class="settings-section">
+                <h2>About</h2>
+                <div class="about-info">
+                    <p><strong>TextReader Browser Extension</strong></p>
+                    <p>Version 1.0.0</p>
+                    <p>Convert web articles to audio with one click.</p>
+                    <br>
+                    <p><strong>How to use:</strong></p>
+                    <ol>
+                        <li>Make sure TextReader server is running</li>
+                        <li>Configure API URL and key (if needed)</li>
+                        <li>Navigate to any article</li>
+                        <li>Click the extension icon</li>
+                        <li>Click "Convert to Audio"</li>
+                    </ol>
+                    <br>
+                    <p><strong>Links:</strong></p>
+                    <ul>
+                        <li><a href="https://github.com/yourusername/textreader" target="_blank">GitHub Repository</a></li>
+                        <li><a href="#" id="open-dashboard">Open TextReader Dashboard</a></li>
+                    </ul>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <button id="save-btn" class="primary-btn large">Save Settings</button>
+            <button id="reset-btn" class="secondary-btn">Reset to Defaults</button>
+            <div id="save-status" class="save-status hidden"></div>
+        </footer>
+    </div>
+
+    <script src="scripts/options.js"></script>
+</body>
+</html>
