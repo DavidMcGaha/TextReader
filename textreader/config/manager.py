@@ -25,7 +25,9 @@ class Config:
         },
         "library": {
             "storage_path": "~/textreader/library",
-            "metadata_path": "~/textreader/metadata.json"
+            "metadata_path": "~/textreader/metadata.json",
+            "max_total_size_mb": 500,
+            "auto_cleanup": True
         },
         "sync": {
             "enabled": False,
@@ -40,11 +42,18 @@ class Config:
         },
         "api": {
             "enabled": True,
+            "auth_required": False,
             "auth_token": "",
             "allow_external": False,
             "jobs_path": "~/.textreader/jobs.json",
             "keys_path": "~/.textreader/api_keys.json",
             "feeds_path": "~/.textreader/feeds.json"
+        },
+        "auth": {
+            "enabled": False,
+            "require_auth_for_api": True,
+            "require_auth_for_web": False,
+            "allowed_users": {}
         },
         "watcher": {
             "enabled": False,

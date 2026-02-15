@@ -146,7 +146,11 @@ def convert(ctx, source, text, format, title, output, engine, no_audio):
         # Add to library
         from textreader.core.library import LibraryItem, LibraryStorage
         
-        library = LibraryStorage(config.get_metadata_path())
+        library = LibraryStorage(
+            config.get_metadata_path(),
+            max_size_mb=config.get("library.max_total_size_mb", 500),
+            auto_cleanup=config.get("library.auto_cleanup", True)
+        )
         
         item = LibraryItem(
             title=content.title,
@@ -277,7 +281,11 @@ def list(ctx, search, tag, stats):
     console = Console()
     config = ctx.obj['config']
     
-    library = LibraryStorage(config.get_metadata_path())
+    library = LibraryStorage(
+            config.get_metadata_path(),
+            max_size_mb=config.get("library.max_total_size_mb", 500),
+            auto_cleanup=config.get("library.auto_cleanup", True)
+        )
     
     if stats:
         # Show statistics
@@ -356,7 +364,11 @@ def play(ctx, item_id, all, resume, search):
     console = Console()
     config = ctx.obj['config']
     
-    library = LibraryStorage(config.get_metadata_path())
+    library = LibraryStorage(
+            config.get_metadata_path(),
+            max_size_mb=config.get("library.max_total_size_mb", 500),
+            auto_cleanup=config.get("library.auto_cleanup", True)
+        )
     
     # Determine what to play
     items_to_play = []
@@ -571,7 +583,11 @@ def sync(ctx, device, dry_run):
     console = Console()
     
     # Initialize services
-    library = LibraryStorage(config.get_metadata_path())
+    library = LibraryStorage(
+            config.get_metadata_path(),
+            max_size_mb=config.get("library.max_total_size_mb", 500),
+            auto_cleanup=config.get("library.auto_cleanup", True)
+        )
     registry = DeviceRegistry(str(config.get_device_registry_path()))
     sync_service = SyncService(library, registry)
     
@@ -717,7 +733,11 @@ def devices(ctx, action, args):
         from textreader.core.library import LibraryStorage
         from textreader.core.sync import SyncService
         
-        library = LibraryStorage(config.get_metadata_path())
+        library = LibraryStorage(
+            config.get_metadata_path(),
+            max_size_mb=config.get("library.max_total_size_mb", 500),
+            auto_cleanup=config.get("library.auto_cleanup", True)
+        )
         sync_service = SyncService(library, registry)
         
         console.print(f"\n[dim]Connecting to {url}...[/dim]")
@@ -801,7 +821,11 @@ def watch(ctx, action, daemon, scan):
         console.print("  3. Configure watch_paths")
         ctx.exit(1)
     
-    library = LibraryStorage(config.get_metadata_path())
+    library = LibraryStorage(
+            config.get_metadata_path(),
+            max_size_mb=config.get("library.max_total_size_mb", 500),
+            auto_cleanup=config.get("library.auto_cleanup", True)
+        )
     watcher_manager = WatcherManager(config.config, library)
     
     if action == 'start' or daemon:
@@ -1277,6 +1301,176 @@ def feeds_disable(ctx, feed_id):
     feed = matching[0]
     feed_manager.update_feed(feed.feed_id, enabled=False)
     console.print(f"[yellow]✓ Disabled feed:[/yellow] {feed.title}")
+
+
+@cli.command()
+@click.option('--force', is_flag=True, help='Force cleanup even if under size limit')
+@click.pass_context
+def cleanup(ctx, force):
+    """Clean up library to stay under size limit.
+    
+    Removes oldest files when library exceeds configured size limit (default: 500MB).
+    
+    Examples:
+        textreader cleanup             # Cleanup if over limit
+        textreader cleanup --force     # Cleanup even if under limit
+    """
+    from rich.console import Console
+    from rich.progress import Progress, SpinnerColumn, TextColumn
+    from textreader.core.library import LibraryStorage
+    
+    console = Console()
+    config = ctx.obj['config']
+    
+    library = LibraryStorage(
+        config.get_metadata_path(),
+        max_size_mb=config.get("library.max_total_size_mb", 500),
+        auto_cleanup=config.get("library.auto_cleanup", True)
+    )
+    
+    # Show current stats
+    total_size = library.get_total_size()
+    size_mb = total_size / (1024 * 1024)
+    max_mb = library.max_size_bytes / (1024 * 1024)
+    percentage = (total_size / library.max_size_bytes) * 100 if library.max_size_bytes > 0 else 0
+    
+    console.print("\n[bold]Library Storage Status[/bold]\n")
+    console.print(f"Current size: {size_mb:.1f} MB / {max_mb:.1f} MB ({percentage:.1f}%)")
+    
+    items_count = len(library.list_all())
+    console.print(f"Total items: {items_count}")
+    
+    if total_size <= library.max_size_bytes and not force:
+        console.print("\n[green]✓ Library is within size limit. No cleanup needed.[/green]")
+        console.print("\n[dim]Use --force to cleanup anyway[/dim]")
+        return
+    
+    # Perform cleanup
+    console.print("\n[yellow]⚠ Cleaning up old files...[/yellow]\n")
+    
+    with Progress(
+        SpinnerColumn(),
+        TextColumn("[progress.description]{task.description}"),
+        console=console
+    ) as progress:
+        progress.add_task("Cleaning up library...", total=None)
+        result = library.cleanup(force=force)
+    
+    if result['cleaned']:
+        console.print(f"[green]✓ Cleanup complete[/green]")
+        console.print(f"\nDeleted: {result['items_deleted']} items")
+        console.print(f"Freed: {result['size_freed_mb']:.1f} MB")
+        console.print(f"New size: {result['new_size_mb']:.1f} MB / {result['max_size_mb']:.1f} MB")
+    else:
+        console.print(f"[yellow]No cleanup needed[/yellow]")
+        console.print(f"Reason: {result.get('reason', 'unknown')}")
+
+
+@cli.command()
+@click.argument('action', type=click.Choice(['enable', 'disable', 'add-user', 'remove-user', 'list-users', 'status']))
+@click.argument('args', nargs=-1)
+@click.pass_context
+def auth(ctx, action, args):
+    """Manage authentication for web access.
+    
+    Examples:
+        textreader auth enable                    # Enable authentication
+        textreader auth disable                   # Disable authentication
+        textreader auth add-user alice mypass123  # Add user with password
+        textreader auth remove-user alice         # Remove user
+        textreader auth list-users                # List all users
+        textreader auth status                    # Show auth status
+    """
+    from rich.console import Console
+    from rich.table import Table
+    import hashlib
+    
+    console = Console()
+    config = ctx.obj['config']
+    
+    if action == 'enable':
+        config.set('auth.enabled', True)
+        console.print("[green]✓ Authentication enabled[/green]")
+        console.print("\n[yellow]⚠ Make sure to add users with:[/yellow]")
+        console.print("  textreader auth add-user <username> <password>")
+    
+    elif action == 'disable':
+        config.set('auth.enabled', False)
+        console.print("[yellow]⚠ Authentication disabled[/yellow]")
+        console.print("[dim]Anyone can access the application[/dim]")
+    
+    elif action == 'add-user':
+        if len(args) < 2:
+            console.print("[red]Error: Missing username or password[/red]")
+            console.print("Usage: textreader auth add-user <username> <password>")
+            ctx.exit(1)
+        
+        username = args[0]
+        password = args[1]
+        
+        # Hash password
+        password_hash = hashlib.sha256(password.encode()).hexdigest()
+        
+        # Get current users
+        allowed_users = config.get('auth.allowed_users', {})
+        allowed_users[username] = password_hash
+        
+        config.set('auth.allowed_users', allowed_users)
+        
+        console.print(f"[green]✓ Added user:[/green] {username}")
+        console.print(f"\n[dim]Password: {password}[/dim]")
+        console.print("[yellow]⚠ Store this password securely![/yellow]")
+    
+    elif action == 'remove-user':
+        if len(args) < 1:
+            console.print("[red]Error: Missing username[/red]")
+            console.print("Usage: textreader auth remove-user <username>")
+            ctx.exit(1)
+        
+        username = args[0]
+        allowed_users = config.get('auth.allowed_users', {})
+        
+        if username in allowed_users:
+            del allowed_users[username]
+            config.set('auth.allowed_users', allowed_users)
+            console.print(f"[green]✓ Removed user:[/green] {username}")
+        else:
+            console.print(f"[red]✗ User not found:[/red] {username}")
+            ctx.exit(1)
+    
+    elif action == 'list-users':
+        allowed_users = config.get('auth.allowed_users', {})
+        
+        if not allowed_users:
+            console.print("[yellow]No users configured[/yellow]")
+            console.print("\n[dim]Add users with:[/dim] textreader auth add-user <username> <password>")
+        else:
+            console.print(f"\n[bold]Configured Users ({len(allowed_users)}):[/bold]\n")
+            
+            table = Table()
+            table.add_column("Username", style="cyan")
+            table.add_column("Password Hash", style="dim")
+            
+            for username, pwd_hash in allowed_users.items():
+                table.add_row(username, pwd_hash[:16] + "...")
+            
+            console.print(table)
+    
+    elif action == 'status':
+        enabled = config.get('auth.enabled', False)
+        require_api = config.get('auth.require_auth_for_api', True)
+        require_web = config.get('auth.require_auth_for_web', False)
+        users = config.get('auth.allowed_users', {})
+        
+        console.print("\n[bold]Authentication Status[/bold]\n")
+        console.print(f"Enabled: {'[green]Yes[/green]' if enabled else '[red]No[/red]'}")
+        console.print(f"Require API auth: {'[green]Yes[/green]' if require_api else '[yellow]No[/yellow]'}")
+        console.print(f"Require web auth: {'[green]Yes[/green]' if require_web else '[yellow]No[/yellow]'}")
+        console.print(f"Configured users: {len(users)}")
+        
+        if enabled and len(users) == 0:
+            console.print("\n[red]⚠ Warning: Authentication enabled but no users configured![/red]")
+            console.print("[dim]Add users with: textreader auth add-user <username> <password>[/dim]")
 
 
 def main():

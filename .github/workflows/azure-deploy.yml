@@ -1,0 +1,52 @@
+name: Deploy to Azure Web App
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+env:
+  AZURE_WEBAPP_NAME: textreader-app    # Change this to your app name
+  ACR_NAME: textreaderacr              # Change this to your ACR name
+  RESOURCE_GROUP: textreader-rg        # Change this to your resource group
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    
+    - name: Login to Azure
+      uses: azure/login@v1
+      with:
+        creds: ${{ secrets.AZURE_CREDENTIALS }}
+    
+    - name: Login to Azure Container Registry
+      run: az acr login --name ${{ env.ACR_NAME }}
+    
+    - name: Build Docker image
+      run: |
+        docker build -t ${{ env.ACR_NAME }}.azurecr.io/textreader:${{ github.sha }} .
+        docker tag ${{ env.ACR_NAME }}.azurecr.io/textreader:${{ github.sha }} \
+          ${{ env.ACR_NAME }}.azurecr.io/textreader:latest
+    
+    - name: Push to ACR
+      run: |
+        docker push ${{ env.ACR_NAME }}.azurecr.io/textreader:${{ github.sha }}
+        docker push ${{ env.ACR_NAME }}.azurecr.io/textreader:latest
+    
+    - name: Deploy to Azure Web App
+      uses: azure/webapps-deploy@v2
+      with:
+        app-name: ${{ env.AZURE_WEBAPP_NAME }}
+        images: ${{ env.ACR_NAME }}.azurecr.io/textreader:${{ github.sha }}
+    
+    - name: Verify deployment
+      run: |
+        sleep 30
+        curl -f https://${{ env.AZURE_WEBAPP_NAME }}.azurewebsites.net/api/health || exit 1
+    
+    - name: Logout from Azure
+      run: az logout

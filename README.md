@@ -146,6 +146,38 @@ textreader list --tag "articles"
 textreader list --stats
 ```
 
+### Library Management
+
+```bash
+# Check storage status and cleanup if needed
+textreader cleanup
+
+# Force cleanup even if under limit
+textreader cleanup --force
+
+# Configure size limit (default: 500MB)
+textreader config --set library.max_total_size_mb 1000
+```
+
+### Authentication (for Cloud Deployments)
+
+```bash
+# Enable authentication
+textreader auth enable
+
+# Add users
+textreader auth add-user admin SecurePassword123
+textreader auth add-user alice AlicePass456
+
+# Check status
+textreader auth status
+
+# Create API keys
+textreader apikey create "My App"
+
+# See AUTHENTICATION.md for full guide
+```
+
 ### Configuration
 
 ```bash
@@ -176,7 +208,9 @@ Configuration is stored in `~/.textreader/config.json`:
   },
   "library": {
     "storage_path": "~/textreader/library",
-    "metadata_path": "~/textreader/metadata.json"
+    "metadata_path": "~/textreader/metadata.json",
+    "max_total_size_mb": 500,
+    "auto_cleanup": true
   },
   "batch": {
     "concurrent_downloads": 3,
@@ -184,6 +218,18 @@ Configuration is stored in `~/.textreader/config.json`:
   }
 }
 ```
+
+### Library Size Management
+
+The library automatically manages storage to prevent unlimited growth:
+
+- **Default limit**: 500MB
+- **Auto-cleanup**: Removes oldest files when limit exceeded
+- **Manual cleanup**: `textreader cleanup`
+- **Check status**: `textreader list --stats`
+
+See [LIBRARY_SIZE_MANAGEMENT.md](LIBRARY_SIZE_MANAGEMENT.md) for details.
+
 
 ## Advanced Usage
 

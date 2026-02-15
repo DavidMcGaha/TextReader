@@ -1,6 +1,6 @@
 """FastAPI web application for TextReader."""
 
-from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form
+from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form, Depends, Request
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,6 +13,8 @@ from textreader.core.audio_generator import AudioGenerator
 from textreader.core.library import LibraryStorage, LibraryItem
 from textreader.config.manager import Config
 from textreader.utils.logging import get_logger
+from textreader.core.jobs.auth import APIKeyManager
+from textreader.web.auth import AuthManager, create_auth_dependency
 
 # Initialize
 config = Config()
@@ -33,6 +35,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Initialize authentication
+keys_path = Path(config.get('api.keys_path', '~/.textreader/api_keys.json')).expanduser()
+api_key_manager = APIKeyManager(str(keys_path))
+auth_manager = AuthManager(config, api_key_manager)
+verify_auth = create_auth_dependency(auth_manager)
+
 # Mount static files
 static_dir = Path(__file__).parent / "static"
 app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
@@ -40,7 +48,11 @@ app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 # Initialize services
 extraction_manager = ExtractionManager()
 audio_generator = AudioGenerator(config.config)
-library = LibraryStorage(config.get_metadata_path())
+library = LibraryStorage(
+    config.get_metadata_path(),
+    max_size_mb=config.get('library.max_total_size_mb', 500),
+    auto_cleanup=config.get('library.auto_cleanup', True)
+)
 
 # Initialize sync services
 from textreader.core.sync import DeviceRegistry, SyncService
@@ -48,6 +60,12 @@ device_registry = DeviceRegistry(str(config.get_device_registry_path()))
 sync_service = SyncService(library, device_registry)
 
 # Initialize job queue and processor
+
+# Health check endpoint for Docker/Azure
+@app.get("/health")
+async def health_check():
+    """Health check endpoint for container orchestration."""
+    return {"status": "healthy", "service": "textreader"}
 from textreader.core.jobs import JobQueue, JobProcessor, APIKeyManager
 job_queue = JobQueue(str(config.config.get('api', {}).get('jobs_path', '~/.textreader/jobs.json')))
 job_processor = JobProcessor(job_queue, library, config.config)
@@ -115,7 +133,8 @@ async def health_check():
 async def list_library(
     search: Optional[str] = None,
     source_type: Optional[str] = None,
-    limit: Optional[int] = 100
+    limit: Optional[int] = 100,
+    current_user: Optional[str] = Depends(verify_auth)
 ):
     """List items in the library.
     
@@ -123,6 +142,7 @@ async def list_library(
         search: Search query
         source_type: Filter by source type
         limit: Maximum items to return
+        current_user: Authenticated user (injected by dependency)
     """
     try:
         items = library.search(query=search, source_type=source_type)
@@ -162,9 +182,35 @@ async def library_stats():
     """Get library statistics."""
     try:
         stats = library.get_stats()
+        
+        # Add size information
+        total_size = library.get_total_size()
+        stats['total_size_bytes'] = total_size
+        stats['total_size_mb'] = total_size / (1024 * 1024)
+        stats['max_size_mb'] = library.max_size_bytes / (1024 * 1024)
+        stats['size_percentage'] = (total_size / library.max_size_bytes) * 100 if library.max_size_bytes > 0 else 0
+        
         return stats
     except Exception as e:
         logger.error(f"Error getting stats: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/library/cleanup")
+async def cleanup_library(
+    force: bool = False,
+    current_user: Optional[str] = Depends(verify_auth)
+):
+    """Manually trigger library cleanup.
+    
+    Args:
+        force: If True, cleanup even if under size limit
+    """
+    try:
+        result = library.cleanup(force=force)
+        return result
+    except Exception as e:
+        logger.error(f"Error cleaning up library: {e}")
         raise HTTPException(status_code=500, detail=str(e))
 
 
@@ -175,7 +221,8 @@ async def convert_to_audio(
     text: Optional[str] = Form(None),
     format: str = Form("auto"),
     title: Optional[str] = Form(None),
-    engine: Optional[str] = Form(None)
+    engine: Optional[str] = Form(None),
+    current_user: Optional[str] = Depends(verify_auth)
 ):
     """Convert text or URL to audio.
     
@@ -235,7 +282,8 @@ async def convert_to_audio(
 @app.post("/api/batch")
 async def batch_convert(
     urls: List[str],
-    engine: Optional[str] = None
+    engine: Optional[str] = None,
+    current_user: Optional[str] = Depends(verify_auth)
 ):
     """Batch convert multiple URLs.
     
@@ -1042,7 +1090,10 @@ async def update_feed(
 
 
 @app.post("/api/feeds/{feed_id}/check")
-async def check_feed(feed_id: str):
+async def check_feed(
+    feed_id: str,
+    current_user: Optional[str] = Depends(verify_auth)
+):
     """Manually check a feed for new entries."""
     result = feed_monitor.check_feed(feed_id)
     
@@ -1050,6 +1101,34 @@ async def check_feed(feed_id: str):
         raise HTTPException(status_code=400, detail=result.get('error', 'Failed to check feed'))
     
     return result
+
+
+# Authentication management endpoints
+
+@app.get("/api/auth/status")
+async def auth_status():
+    """Get authentication status."""
+    return {
+        "enabled": auth_manager.enabled,
+        "require_api_auth": auth_manager.require_auth_for_api,
+        "require_web_auth": auth_manager.require_auth_for_web,
+        "users_configured": len(auth_manager.allowed_users) > 0,
+        "api_keys_enabled": True
+    }
+
+
+@app.post("/api/auth/verify")
+async def verify_authentication(current_user: Optional[str] = Depends(verify_auth)):
+    """Verify current authentication (test endpoint)."""
+    if auth_manager.enabled:
+        return {
+            "authenticated": current_user is not None,
+            "user": current_user
+        }
+    return {
+        "authenticated": False,
+        "message": "Authentication not enabled"
+    }
 
 
 if __name__ == "__main__":

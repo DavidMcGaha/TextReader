@@ -1,6 +1,7 @@
 """Library storage using JSON."""
 
 import json
+import os
 from pathlib import Path
 from typing import List, Optional, Dict, Any
 from datetime import datetime
@@ -12,14 +13,18 @@ from textreader.utils.logging import get_logger
 class LibraryStorage:
     """JSON-based storage for library items."""
     
-    def __init__(self, metadata_path: Path):
+    def __init__(self, metadata_path: Path, max_size_mb: int = 500, auto_cleanup: bool = True):
         """Initialize library storage.
         
         Args:
             metadata_path: Path to JSON metadata file
+            max_size_mb: Maximum total library size in MB (default: 500)
+            auto_cleanup: Automatically cleanup old files when limit exceeded (default: True)
         """
         self.logger = get_logger(__name__)
         self.metadata_path = metadata_path
+        self.max_size_bytes = max_size_mb * 1024 * 1024
+        self.auto_cleanup = auto_cleanup
         self._ensure_storage()
     
     def _ensure_storage(self):
@@ -73,6 +78,11 @@ class LibraryStorage:
         self._save_all(items)
         
         self.logger.info(f"Added item to library: {item.title} ({item.id})")
+        
+        # Check and cleanup if needed
+        if self.auto_cleanup:
+            self._check_and_cleanup()
+        
         return item
     
     def get(self, item_id: str) -> Optional[LibraryItem]:
@@ -206,3 +216,127 @@ class LibraryStorage:
             if value:
                 counts[value] = counts.get(value, 0) + 1
         return counts
+    
+    def get_total_size(self) -> int:
+        """Calculate total size of all audio files in bytes.
+        
+        Returns:
+            Total size in bytes
+        """
+        items = self._load_all()
+        total_size = 0
+        
+        for item in items:
+            for audio_file in item.audio_files:
+                audio_path = Path(audio_file)
+                if audio_path.exists():
+                    total_size += audio_path.stat().st_size
+        
+        return total_size
+    
+    def _check_and_cleanup(self):
+        """Check library size and cleanup old files if needed."""
+        total_size = self.get_total_size()
+        
+        if total_size <= self.max_size_bytes:
+            return
+        
+        # Size exceeded, cleanup needed
+        size_mb = total_size / (1024 * 1024)
+        max_mb = self.max_size_bytes / (1024 * 1024)
+        self.logger.warning(
+            f"Library size ({size_mb:.1f} MB) exceeds limit ({max_mb:.1f} MB). "
+            f"Starting cleanup..."
+        )
+        
+        self._cleanup_old_files(total_size - self.max_size_bytes)
+    
+    def _cleanup_old_files(self, bytes_to_free: int):
+        """Delete oldest files until enough space is freed.
+        
+        Args:
+            bytes_to_free: Number of bytes to free up
+        """
+        items = self._load_all()
+        
+        # Sort by created_at (oldest first)
+        items_sorted = sorted(items, key=lambda x: x.created_at)
+        
+        freed_bytes = 0
+        deleted_items = []
+        
+        for item in items_sorted:
+            if freed_bytes >= bytes_to_free:
+                break
+            
+            # Calculate item size
+            item_size = 0
+            for audio_file in item.audio_files:
+                audio_path = Path(audio_file)
+                if audio_path.exists():
+                    item_size += audio_path.stat().st_size
+            
+            # Delete audio files
+            for audio_file in item.audio_files:
+                audio_path = Path(audio_file)
+                if audio_path.exists():
+                    try:
+                        audio_path.unlink()
+                        self.logger.debug(f"Deleted audio file: {audio_path}")
+                    except Exception as e:
+                        self.logger.error(f"Failed to delete {audio_path}: {e}")
+            
+            # Mark for metadata deletion
+            deleted_items.append(item.id)
+            freed_bytes += item_size
+            
+            self.logger.info(
+                f"Cleaned up: {item.title} ({item_size / (1024 * 1024):.1f} MB)"
+            )
+        
+        # Remove deleted items from metadata
+        items = [item for item in items if item.id not in deleted_items]
+        self._save_all(items)
+        
+        freed_mb = freed_bytes / (1024 * 1024)
+        self.logger.info(
+            f"Cleanup complete. Deleted {len(deleted_items)} items, "
+            f"freed {freed_mb:.1f} MB"
+        )
+    
+    def cleanup(self, force: bool = False) -> Dict[str, Any]:
+        """Manually trigger cleanup.
+        
+        Args:
+            force: If True, cleanup even if under limit
+            
+        Returns:
+            Dictionary with cleanup results
+        """
+        total_size = self.get_total_size()
+        size_mb = total_size / (1024 * 1024)
+        max_mb = self.max_size_bytes / (1024 * 1024)
+        
+        if total_size <= self.max_size_bytes and not force:
+            return {
+                'cleaned': False,
+                'reason': 'under_limit',
+                'current_size_mb': size_mb,
+                'max_size_mb': max_mb
+            }
+        
+        items_before = len(self._load_all())
+        self._cleanup_old_files(total_size - self.max_size_bytes)
+        items_after = len(self._load_all())
+        
+        new_size = self.get_total_size()
+        new_size_mb = new_size / (1024 * 1024)
+        
+        return {
+            'cleaned': True,
+            'items_deleted': items_before - items_after,
+            'size_freed_mb': size_mb - new_size_mb,
+            'old_size_mb': size_mb,
+            'new_size_mb': new_size_mb,
+            'max_size_mb': max_mb
+        }
